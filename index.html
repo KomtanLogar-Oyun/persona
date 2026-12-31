@@ -4374,6 +4374,29 @@ body {
   text-align: center;
   margin: 12px 0;
 }
+
+/* ==================== PERSONA v9.0.2 — PRESENCE & REVEAL TRACKER CHIPS ==================== */
+.player-chip.is-offline {
+  opacity: 0.62;
+  border-color: rgba(225, 75, 86, 0.42);
+}
+.online-voter-chip.offline {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.4);
+  color: #fde68a;
+}
+.online-voter-chip.left {
+  background: rgba(225, 75, 86, 0.14);
+  border-color: rgba(225, 75, 86, 0.45);
+  color: #fda4af;
+  text-decoration: line-through;
+}
+.online-local-tabs-wrap {
+  width: 100%;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
 </style>
 </head>
 <body><!-- 0.7s Ultra Splash Seal Intro (Tap-to-skip, zero blocking) -->
@@ -4406,7 +4429,7 @@ body {
     </svg>
   </div>
   <div class="splash-title"><span>PERSONA</span></div>
-  <div class="splash-sub">NOIR EDITION • v9.0.1</div>
+  <div class="splash-sub">NOIR EDITION • v9.0.2</div>
 </div>
 <div id="tabletop-stage-bg" aria-hidden="true"></div>
 <canvas id="home-ambient-canvas" aria-hidden="true"></canvas>
@@ -4420,7 +4443,7 @@ body {
   <section id="screen-home" class="screen active">
     <div class="topbar">
       <div class="topbar-left">
-        <span class="badge amber" id="home-version-badge"><span class="live-dot"></span> v9.0.1 • OBSİDYEN ALTIN</span>
+        <span class="badge amber" id="home-version-badge"><span class="live-dot"></span> v9.0.2 • OBSİDYEN ALTIN</span>
       </div>
       <div class="topbar-right">
         <button class="icon-btn" id="btn-home-music" onclick="toggleMusicQuick()" title="Noir Müzik" aria-label="Noir Müzik">
@@ -4561,7 +4584,7 @@ body {
   <section id="screen-lobby" class="screen">
     <div class="topbar">
       <div class="topbar-left">
-        <button class="icon-btn" onclick="goHome()" aria-label="Ana Menü">
+        <button class="icon-btn" onclick="leaveLobbyToHome()" aria-label="Ana Menü">
           <svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
         </button>
         <span class="topbar-title" id="lobby-header-title">Oyun Kurulumu</span>
@@ -5064,12 +5087,19 @@ body {
     </div>
 
     <div id="reveal-mode-banner" class="pill-list mb-8 hidden"></div>
-    <div id="online-reveal-status-bar" class="online-status-bar hidden">
-      <div>
-        <div class="subtext" style="font-size:11px; letter-spacing:0.8px;">CANLI KART DAĞITIMI</div>
-        <div style="font-weight:800; font-size:13.5px; color:#faf7f0;" id="online-reveal-ready-text">Hazır: 0 / 0</div>
+    <div id="online-reveal-status-bar" class="online-status-bar hidden" style="display:block;">
+      <div class="row-between" style="gap:8px;">
+        <div>
+          <div class="subtext" style="font-size:10.5px; letter-spacing:0.8px;">CANLI KART DAĞITIMI</div>
+          <div style="font-weight:800; font-size:13.5px; color:#faf7f0;" id="online-reveal-ready-text">Hazır: 0 / 0</div>
+        </div>
+        <button class="btn btn-amber btn-xs hidden" id="btn-host-force-discuss" onclick="forceStartDiscussFromReveal()">⚡ Yine de Başlat</button>
       </div>
-      <div class="pill-list" id="online-reveal-local-tabs"></div>
+      <div class="online-voter-chips" id="online-reveal-chips"></div>
+      <div class="online-local-tabs-wrap hidden" id="online-reveal-local-wrap">
+        <div class="subtext mb-8" style="font-size:10.8px; font-weight:700; color:var(--gold);">🤝 BU TELEFONDAN BAKANLAR (DOKUNUP DEĞİŞTİR)</div>
+        <div class="pill-list" id="online-reveal-local-tabs"></div>
+      </div>
     </div>
 
     <!-- Structured Player Handoff Plate + Integrated Progress Bar -->
@@ -5394,14 +5424,14 @@ body {
         <div class="subtext" id="online-vote-wait-sub">Diğer oyuncuların oyları bekleniyor...</div>
       </div>
 
+      <div id="live-vote-summary" class="hidden mb-8" style="padding:10px; border-radius:10px; background:var(--surface2); border:1px solid var(--border);">
+        <div class="subtext" style="font-weight:700; color:#fcd34d; margin-bottom:4px;">📊 Canlı Oy Takibi</div>
+        <div id="live-vote-bars" class="pill-list"></div>
+      </div>
+
       <div id="vote-active-area">
         <h2 id="voter-prompt" style="margin:4px 0 4px; font-size:20px;">Oy Veren: ...</h2>
         <div class="subtext mb-8" id="vote-sub-prompt">Şüphelendiğin kişiyi seç. Oylamadan vazgeçersen yukarıdan tartışmaya dönebilirsin.</div>
-
-        <div id="live-vote-summary" class="hidden mb-8" style="padding:10px; border-radius:10px; background:var(--surface2); border:1px solid var(--border);">
-          <div class="subtext" style="font-weight:700; color:#fcd34d; margin-bottom:4px;">📊 Canlı Oy Takibi</div>
-          <div id="live-vote-bars" class="pill-list"></div>
-        </div>
 
         <div class="stack" id="vote-candidates-list"></div>
 
@@ -5730,8 +5760,8 @@ body {
       <button class="icon-btn" onclick="closeModal('modal-join')">✕</button>
     </div>
     <div class="stack">
-      <input id="join-name-in" class="input" type="text" maxlength="22" placeholder="Takma adın...">
-      <input id="join-code-in" class="input" type="text" maxlength="6" placeholder="6 haneli oda kodu (örn. 724915)" style="letter-spacing:3px; font-weight:700;">
+      <input id="join-name-in" class="input" type="text" maxlength="22" placeholder="Takma adın..." onkeydown="if(event.key==='Enter'){joinOnlineRoom();}">
+      <input id="join-code-in" class="input" type="text" maxlength="6" inputmode="numeric" placeholder="6 haneli oda kodu (örn. 724915)" style="letter-spacing:3px; font-weight:700;" onkeydown="if(event.key==='Enter'){joinOnlineRoom();}">
       <button class="btn btn-primary" onclick="joinOnlineRoom()">Odaya Bağlan</button>
     </div>
   </div>
@@ -6066,7 +6096,7 @@ body {
 <div class="modal-backdrop" id="modal-my-card" onclick="if(event.target===this)closeModal('modal-my-card')">
   <div class="modal" style="max-width:420px; align-self:center;">
     <div class="modal-head">
-      <h3>👁️ Gizli Kartım</h3>
+      <h3 id="my-card-modal-title">👁️ Gizli Kartım</h3>
       <button class="icon-btn" onclick="closeModal('modal-my-card')">✕</button>
     </div>
     <div class="subtext mb-8" style="text-align:center;">Ekrana yalnızca sen bak. Görmek için aşağıdaki kutuya <strong>basılı tut</strong>.</div>
@@ -7108,7 +7138,7 @@ window.__V81_MODES__ = {
     }
     const badge = document.getElementById("home-version-badge");
     if (badge) {
-      badge.innerHTML = `<span class="live-dot"></span> v9.0.1 • ${THEME_META[valid].label}`;
+      badge.innerHTML = `<span class="live-dot"></span> v9.0.2 • ${THEME_META[valid].label}`;
     }
   }
 
@@ -7578,6 +7608,7 @@ window.__V81_MODES__ = {
   let onlineLastSeenNoticeId = "";
   let onlineDismissedNoticeId = "";
   let onlineClaimingTransfer = false;
+  let guestConfirmedInPublicState = false;
   let cloudTeamPushTimer = null;
   let onlineConnRef = null;
   let onlineConnCb = null;
@@ -7690,6 +7721,7 @@ window.__V81_MODES__ = {
     onlineHostVoteTargetId = null;
     onlineLastProcessedRoundGamble = null;
     onlineLastNotifiedTurnKey = "";
+    guestConfirmedInPublicState = false;
   }
 
   function updateOnlineConnBadge(connected) {
@@ -7735,7 +7767,9 @@ window.__V81_MODES__ = {
       name: p.name,
       alive: !!p.alive,
       isLocal: !!p.isLocal,
-      hasSeen: !!p.hasSeen
+      hasSeen: !!p.hasSeen,
+      online: p.online !== false,
+      leftRoom: !!p.leftRoom
     }));
 
     let pubVote = null;
@@ -7941,7 +7975,7 @@ window.__V81_MODES__ = {
       freshCount: freshCnt,
       totalCount: pool.length,
       scoreboard: state.scoreboard || {},
-      players: (state.players || []).map(p => ({ id: p.id, name: p.name, isLocal: !!p.isLocal })),
+      players: (state.players || []).map(p => ({ id: p.id, name: p.name, isLocal: !!p.isLocal, online: p.online !== false })),
       tableNotice: state.onlineTableNotice || null,
       roomClosed: false,
       game: buildPublicGameSnapshot(state.game)
@@ -7970,6 +8004,68 @@ window.__V81_MODES__ = {
     }
   }
 
+  function leaveOnlineRoomCleanly(closeIfHost) {
+    if (state.connectionMode !== "online" || !fbDb || !state.roomCode) return;
+    const myRef = state.myPlayerId ? roomRef("players/" + state.myPlayerId) : null;
+    if (myRef) {
+      try { myRef.onDisconnect().cancel().catch(() => {}); } catch (e) {}
+    }
+    if (state.isHost) {
+      if (closeIfHost) {
+        const mRef = roomRef("meta");
+        const pRef = roomRef("publicState");
+        if (mRef) mRef.update({ closed: true, updatedAt: Date.now() }).catch(() => {});
+        if (pRef) pRef.update({ roomClosed: true, game: null, updatedAt: Date.now() }).catch(() => {});
+        safeStore.set("kc_active_online", null);
+        safeStore.set("kc_host_active_game", null);
+      }
+    } else {
+      if (myRef) {
+        try { myRef.remove().catch(() => {}); } catch (e) {}
+      }
+      safeStore.set("kc_active_online", null);
+    }
+  }
+
+  window.leaveLobbyToHome = function() {
+    if (state.connectionMode !== "online") {
+      goHome();
+      return;
+    }
+    if (!state.isHost) {
+      openConfirmModal(
+        "Odadan Ayrıl?",
+        "Canlı odadan ayrılıp ana menüye dönmek istiyor musun?",
+        "Odadan Ayrıl",
+        () => {
+          leaveOnlineRoomCleanly(false);
+          goHome();
+          showToast("🚪 Odadan ayrıldın.");
+        },
+        false
+      );
+      return;
+    }
+    const onlineOthers = getTransferableOnlinePlayers();
+    if (onlineOthers.length > 0) {
+      openConfirmModal(
+        "Odayı Kapat ve Çık?",
+        `Odada ${onlineOthers.length} çevrimiçi oyuncu var. Çıkarsan oda herkes için kapanır. İstersen önce '👑 Devret' düğmesiyle yönetimi birine bırakabilirsin.`,
+        "Odayı Kapat",
+        () => {
+          leaveOnlineRoomCleanly(true);
+          goHome();
+          showToast("Oda kapatıldı, ana menüye dönüldü.");
+        },
+        true
+      );
+    } else {
+      leaveOnlineRoomCleanly(true);
+      goHome();
+      showToast("Oda kapatıldı.");
+    }
+  };
+
   function bindHostFirebaseListeners() {
     if (!fbDb || !state.roomCode || !state.isHost) return;
     attachConnectionMonitor();
@@ -7977,18 +8073,32 @@ window.__V81_MODES__ = {
     trackFbListener(roomRef("players"), "value", (snap) => {
       if (!state.isHost || state.connectionMode !== "online") return;
       const val = snap.val() || {};
-      const byId = new Map(state.players.map(p => [p.id, p]));
       let changed = false;
+      const departedIds = [];
+
+      state.players = state.players.filter(p => {
+        if (p.id === state.myPlayerId || p.isLocal) return true;
+        const rec = val[p.id];
+        if (!rec || !rec.name) {
+          departedIds.push({ id: p.id, name: p.name });
+          changed = true;
+          return false;
+        }
+        return true;
+      });
+
       Object.keys(val).forEach(pid => {
         const rec = val[pid];
         if (!rec || !rec.name) return;
         const cleanName = String(rec.name).trim().slice(0, 22);
         if (!cleanName) return;
-        if (!byId.has(pid)) {
+        const ex = state.players.find(p => p.id === pid);
+        if (!ex) {
           const sameName = state.players.find(x => normalizeTr(x.name) === normalizeTr(cleanName));
           if (sameName) {
             if (sameName.id !== pid && !sameName.isLocal) {
               sameName.id = pid;
+              sameName.online = rec.online !== false;
               changed = true;
             }
           } else {
@@ -7997,17 +8107,79 @@ window.__V81_MODES__ = {
             if (pid !== state.myPlayerId) showToast(`🟢 ${cleanName} odaya katıldı!`);
           }
         } else {
-          const ex = byId.get(pid);
-          if (ex.online !== (rec.online !== false)) {
-            ex.online = rec.online !== false;
+          const isNowOnline = rec.online !== false;
+          if (ex.online !== isNowOnline) {
+            ex.online = isNowOnline;
             changed = true;
           }
         }
       });
+
+      let shouldCheckVoteComplete = false;
+      if (state.game && Array.isArray(state.game.players)) {
+        const departedSet = new Set(departedIds.map(d => d.id));
+        state.game.players.forEach(gp => {
+          if (gp.id === state.myPlayerId || gp.isLocal) return;
+          if (departedSet.has(gp.id)) {
+            if (!gp.leftRoom) {
+              gp.leftRoom = true;
+              gp.online = false;
+              changed = true;
+              if (state.game.phase === "vote" && state.game.voteState && !state.game.voteState.defensePhase && !state.game.voteState.quickTableMode) {
+                const vs = state.game.voteState;
+                if (!vs.votes || !vs.votes[gp.id]) {
+                  vs.voterOrder = (vs.voterOrder || []).filter(vid => vid !== gp.id);
+                  shouldCheckVoteComplete = true;
+                }
+              }
+            }
+          } else {
+            const rec = val[gp.id];
+            if (rec && rec.name) {
+              const onl = rec.online !== false;
+              if (gp.online !== onl || gp.leftRoom) {
+                gp.online = onl;
+                gp.leftRoom = false;
+                changed = true;
+              }
+            }
+          }
+        });
+      }
+
+      if (departedIds.length) {
+        const depNames = departedIds.map(d => d.name).join(", ");
+        if (state.game && state.game.phase !== "result") {
+          emitTableNotice(`🚪 ${depNames} oyundan ayrıldı.`);
+        } else {
+          showToast(`🚪 ${depNames} odadan ayrıldı.`);
+        }
+      }
+
       if (changed) {
         enforceRoleCapacity(true);
-        renderLobbyIfActive();
+        if (!state.game) {
+          renderLobbyIfActive();
+        } else if (state.game.phase === "reveal") {
+          renderRevealScreen();
+        } else if (state.game.phase === "discuss") {
+          renderDiscussScreen();
+        } else if (state.game.phase === "vote") {
+          renderVoteScreen();
+        }
         pushOnlineState();
+        if (shouldCheckVoteComplete && state.game && state.game.phase === "vote" && state.game.voteState && !dramaticElimPending) {
+          const vs = state.game.voteState;
+          const castCnt = Object.keys(vs.votes || {}).length;
+          if (castCnt > 0 && (vs.voterOrder || []).length > 0 && vs.voterOrder.every(vid => !!vs.votes[vid])) {
+            clearTimeout(onlineAutoFinalizeTimer);
+            onlineAutoFinalizeTimer = setTimeout(() => {
+              if (state.game && state.game.phase === "vote" && state.game.voteState && state.game.voteState.voteCycleId === vs.voteCycleId && !dramaticElimPending) {
+                finalizeVotes();
+              }
+            }, 420);
+          }
+        }
       }
     });
 
@@ -8175,7 +8347,9 @@ window.__V81_MODES__ = {
         state.onlineTableNotice = null;
       }
 
-      if (Array.isArray(pub.players) && pub.players.length > 0 && !pub.players.some(p => p.id === state.myPlayerId)) {
+      if (Array.isArray(pub.players) && pub.players.some(p => p.id === state.myPlayerId)) {
+        guestConfirmedInPublicState = true;
+      } else if (guestConfirmedInPublicState && Array.isArray(pub.players) && pub.players.length > 0) {
         showToast("Moderatör seni odadan çıkardı.");
         safeStore.set("kc_active_online", null);
         goHome();
@@ -8437,13 +8611,17 @@ window.__V81_MODES__ = {
   }
 
   /* ==================== MODERATOR TRANSFER & EXIT (v9.0.1) ==================== */
+  function getTransferableOnlinePlayers() {
+    return (state.players || []).filter(p => p.id !== state.myPlayerId && !p.isLocal && p.online !== false);
+  }
+
   window.openTransferHostModal = function() {
     if (state.connectionMode !== "online" || !state.isHost) return;
     closeModal("modal-exit-game");
-    const candidates = (state.players || []).filter(p => p.id !== state.myPlayerId && !p.isLocal);
+    const candidates = getTransferableOnlinePlayers();
     const listEl = document.getElementById("transfer-host-candidates");
     if (!candidates.length) {
-      return showToast("Devredilecek başka çevrimiçi oyuncu yok.");
+      return showToast("Devredilecek başka aktif çevrimiçi oyuncu yok.");
     }
     listEl.innerHTML = candidates.map(c =>
       `<button class="vote-option" onclick="confirmTransferHostTo('${c.id}')">
@@ -8456,7 +8634,7 @@ window.__V81_MODES__ = {
   };
 
   window.confirmTransferHostTo = function(targetId) {
-    const target = (state.players || []).find(p => p.id === targetId && !p.isLocal && p.id !== state.myPlayerId);
+    const target = getTransferableOnlinePlayers().find(p => p.id === targetId);
     if (!target) return;
     closeModal("modal-transfer-host");
     openConfirmModal(
@@ -8521,7 +8699,8 @@ window.__V81_MODES__ = {
         transferredAt: Date.now(),
         updatedAt: Date.now()
       });
-      // Step 3: Remove departing host from room players
+      // Step 3: Cancel onDisconnect first (prevents ghost node!), then remove departing host
+      try { await roomRef("players/" + oldHostId).onDisconnect().cancel(); } catch (e) {}
       try { await roomRef("players/" + oldHostId).remove(); } catch (e) {}
 
       // Step 4: Clean local session and exit to Home
@@ -9351,7 +9530,7 @@ window.__V81_MODES__ = {
         closed: false,
         createdAt: Date.now(),
         updatedAt: Date.now(),
-        version: "9.0.1"
+        version: "9.0.2"
       });
       await fbDb.ref("rooms/" + code + "/players/" + myId).set({
         id: myId,
@@ -9764,7 +9943,7 @@ window.__V81_MODES__ = {
     const inp = document.getElementById("input-player-name");
     const name = inp.value.trim();
     if (!name) return;
-    if (state.players.some(p => p.name.toLowerCase() === name.toLowerCase())) {
+    if (state.players.some(p => normalizeTr(p.name) === normalizeTr(name))) {
       return showToast("Bu isim zaten listede var.");
     }
     const newP = { id: uid(), name, isLocal: true, online: true };
@@ -10344,7 +10523,7 @@ window.__V81_MODES__ = {
     }
     const transBtn = document.getElementById("btn-lobby-transfer-host");
     if (transBtn) {
-      const hasOnlineOthers = isOnline && state.isHost && state.players.some(p => p.id !== state.myPlayerId && !p.isLocal);
+      const hasOnlineOthers = isOnline && state.isHost && getTransferableOnlinePlayers().length > 0;
       transBtn.classList.toggle("hidden", !hasOnlineOthers);
     }
     renderCloudTeamVaultUI();
@@ -10389,12 +10568,13 @@ window.__V81_MODES__ = {
       const plist = document.getElementById("player-list");
       plist.innerHTML = state.players.map((p, idx) => {
         const isH = hostId ? (p.id === hostId) : (idx === 0);
-        const tag = isH ? "👑 " : (p.isLocal ? "🤝 " : "📱 ");
+        const isOff = !isH && !p.isLocal && p.online === false;
+        const tag = isH ? "👑 " : (p.isLocal ? "🤝 " : (isOff ? "🔴 " : "🟢 "));
         const rmHtml = (!isGuest && !isH)
           ? `<button class="rm" onclick="removePlayer('${p.id}')" title="Çıkar">×</button>`
           : "";
-        return `<div class="player-chip">
-          <span>${tag}${escapeHtml(p.name)}${p.id === state.myPlayerId ? " (Sen)" : ""}</span>
+        return `<div class="player-chip ${isOff ? "is-offline" : ""}">
+          <span>${tag}${escapeHtml(p.name)}${p.id === state.myPlayerId ? " (Sen)" : (p.isLocal ? " (Yerel)" : (isOff ? " • Çevrimdışı" : ""))}</span>
           ${rmHtml}
         </div>`;
       }).join("");
@@ -11350,7 +11530,7 @@ window.__V81_MODES__ = {
       const code = encodeFullBackupCode();
       const fileObj = {
         app: "PERSONA",
-        version: "9.0.1",
+        version: "9.0.2",
         format: "zero-spoiler-full-backup",
         exportedAt: new Date().toISOString(),
         payload: code
@@ -11962,6 +12142,7 @@ window.__V81_MODES__ = {
     if (!finalizeLocalPlayerNames()) {
       return;
     }
+    enforceRoleCapacity(true);
     const card = pickWordCard();
     if (!card) {
       setLobbyTab("vault");
@@ -12268,7 +12449,14 @@ window.__V81_MODES__ = {
     openConfirmModal("Eli Yenile", "Lobiye dönmeden ve skorları bozmadan yeni kelime, yeni roller ve yeni rastgele sıralama dağıtılsın mı?", "Eli Yenile", () => {
       modalPausedTimer = false;
       stopTimer();
+      stopDefenseTimer();
       rollbackPreRunoffState(state.game);
+      if (state.players.length < 3) {
+        showToast("Yeni el için en az 3 oyuncu gerekir — lobiye dönülüyor.");
+        exitToLobbyNow();
+        return;
+      }
+      enforceRoleCapacity(true);
       const card = pickWordCard();
       if (!card) return showToast("Kelime havuzu boş!");
       sfx.flip();
@@ -12283,8 +12471,7 @@ window.__V81_MODES__ = {
     if (lobBtn) lobBtn.classList.toggle("hidden", state.connectionMode === "online" && !state.isHost);
     const trBtn = document.getElementById("btn-exit-transfer-host");
     if (trBtn) {
-      const canTransfer = state.connectionMode === "online" && state.isHost &&
-        state.players.some(p => p.id !== state.myPlayerId && !p.isLocal);
+      const canTransfer = state.connectionMode === "online" && state.isHost && getTransferableOnlinePlayers().length > 0;
       trBtn.classList.toggle("hidden", !canTransfer);
     }
     sfx.click();
@@ -12296,11 +12483,13 @@ window.__V81_MODES__ = {
   window.exitToLobbyNow = function() {
     modalPausedTimer = false;
     stopTimer();
+    stopDefenseTimer();
     rollbackPreRunoffState(state.game);
     closeModal("modal-exit-game");
     resetRevealState();
     state.game = null;
-    broadcastRoom("STATE_SYNC", { players: state.players, settings: state.settings, sharedPool: state.sharedPool, game: null, scoreboard: state.scoreboard });
+    state.onlineTableNotice = null;
+    if (state.connectionMode === "online" && state.isHost) pushOnlineState();
     showScreen("screen-lobby");
     renderLobby();
     showToast("Lobiye dönüldü.");
@@ -12313,16 +12502,7 @@ window.__V81_MODES__ = {
     closeModal("modal-exit-game");
     resetRevealState();
     state.game = null;
-    if (state.connectionMode === "online" && state.isHost && fbDb && state.roomCode) {
-      const mRef = roomRef("meta");
-      const pRef = roomRef("publicState");
-      if (mRef) mRef.update({ closed: true, updatedAt: Date.now() }).catch(() => {});
-      if (pRef) pRef.update({ roomClosed: true, game: null, updatedAt: Date.now() }).catch(() => {});
-      safeStore.set("kc_active_online", null);
-      safeStore.set("kc_host_active_game", null);
-    } else if (state.connectionMode === "online" && !state.isHost) {
-      safeStore.set("kc_active_online", null);
-    }
+    leaveOnlineRoomCleanly(true);
     disconnectChannel();
     state.connectionMode = "local";
     state.roomCode = null;
@@ -12593,23 +12773,44 @@ window.__V81_MODES__ = {
     if (statusBar) {
       statusBar.classList.toggle("hidden", !isOnline);
       if (isOnline) {
-        const readyCnt = g.players.filter(x => x.hasSeen).length;
+        const activePlayers = g.players.filter(x => !x.leftRoom);
+        const readyCnt = activePlayers.filter(x => x.hasSeen).length;
         const rTxt = document.getElementById("online-reveal-ready-text");
-        if (rTxt) rTxt.textContent = `✓ Kartını Gören: ${readyCnt} / ${g.players.length}`;
+        if (rTxt) rTxt.textContent = `✓ Kartını Gören: ${readyCnt} / ${activePlayers.length}`;
+
+        const chipsEl = document.getElementById("online-reveal-chips");
+        if (chipsEl) {
+          chipsEl.innerHTML = g.players.map(rp => {
+            if (rp.leftRoom) {
+              return `<span class="online-voter-chip left">🚪 ${escapeHtml(rp.name)}</span>`;
+            }
+            const seen = !!rp.hasSeen;
+            const isOff = !rp.isLocal && rp.online === false;
+            const cls = seen ? "voted" : (isOff ? "offline" : "");
+            const ic = seen ? "✓" : (isOff ? "🔴" : "⏳");
+            const suf = rp.isLocal ? " (Yerel)" : "";
+            return `<span class="online-voter-chip ${cls}">${ic} ${escapeHtml(rp.name)}${suf}</span>`;
+          }).join("");
+        }
+
+        const localWrap = document.getElementById("online-reveal-local-wrap");
         const localTabs = document.getElementById("online-reveal-local-tabs");
-        if (localTabs) {
+        if (localTabs && localWrap) {
           if (state.isHost) {
             const hostAndLocals = g.players.filter(x => x.id === state.myPlayerId || x.isLocal);
             if (hostAndLocals.length > 1) {
+              localWrap.classList.remove("hidden");
               localTabs.innerHTML = hostAndLocals.map(hp => {
                 const act = hp.id === p.id;
-                const lbl = (hp.id === state.myPlayerId ? "Kendi Kartım" : hp.name) + (hp.hasSeen ? " ✓" : "");
+                const lbl = (hp.id === state.myPlayerId ? "Kendi Kartım" : hp.name) + (hp.hasSeen ? " ✓" : " ⏳");
                 return `<button class="pill btn-xs ${act ? "active" : ""}" onclick="selectOnlineHostRevealPlayer('${hp.id}')">${escapeHtml(lbl)}</button>`;
               }).join("");
             } else {
+              localWrap.classList.add("hidden");
               localTabs.innerHTML = "";
             }
           } else {
+            localWrap.classList.add("hidden");
             localTabs.innerHTML = "";
           }
         }
@@ -12680,7 +12881,9 @@ window.__V81_MODES__ = {
     }
     const vkBox = document.getElementById("reveal-vault-key-box");
     if (vkBox) {
-      if (effVaultKey && effVaultKey.length === 2 && !isOnline) {
+      const hasSharedLocals = g.players.some(x => x.isLocal);
+      const needsVaultKeyDisplay = !isOnline || p.isLocal || (state.isHost && hasSharedLocals);
+      if (effVaultKey && effVaultKey.length === 2 && needsVaultKeyDisplay) {
         document.getElementById("reveal-key-s1").innerHTML = getVaultSealMarkup(effVaultKey[0], true);
         document.getElementById("reveal-key-s2").innerHTML = getVaultSealMarkup(effVaultKey[1], true);
         vkBox.classList.remove("hidden");
@@ -12829,31 +13032,61 @@ window.__V81_MODES__ = {
       return;
     }
 
+    const forceBtn = document.getElementById("btn-host-force-discuss");
     if (state.connectionMode === "online" && state.isHost) {
-      const readyCnt = g.players.filter(x => x.hasSeen).length;
+      const activePlayers = g.players.filter(x => !x.leftRoom);
+      const readyCnt = activePlayers.filter(x => x.hasSeen).length;
       const hostP = g.players.find(x => x.id === state.myPlayerId);
-      const hostSeen = hostP ? hostP.hasSeen : p.hasSeen;
+      const hostSeen = hostP ? !!hostP.hasSeen : !!p.hasSeen;
+      const unseenLocal = g.players.find(x => x.isLocal && !x.hasSeen);
+      const unseenOnline = activePlayers.filter(x => !x.isLocal && x.id !== state.myPlayerId && !x.hasSeen);
+      const allDeviceSeen = hostSeen && !unseenLocal;
+
+      if (forceBtn) {
+        forceBtn.classList.toggle("hidden", !allDeviceSeen || unseenOnline.length === 0);
+      }
+
       if (revealCardIsOpen) {
         btn.disabled = true;
         btn.textContent = "Kasa Açık • Parmağını Bırak";
         if (hint) hint.textContent = "Kartını okuduysan parmağını bırak.";
         return;
       }
-      if (!hostSeen) {
+      if (!p.hasSeen) {
         btn.disabled = true;
-        btn.textContent = `Önce Kendi Kartına Bak (Hazır: ${readyCnt}/${g.players.length})`;
-        if (hint) hint.textContent = "Diğer oyuncular kendi telefonundan kartını açıyor.";
-      } else {
-        btn.disabled = false;
-        btn.textContent = readyCnt >= g.players.length
-          ? "Herkes Hazır • Tartışmayı Başlat →"
-          : `Tartışmayı Başlat → (Hazır: ${readyCnt}/${g.players.length})`;
-        if (hint) hint.textContent = readyCnt >= g.players.length
-          ? "Tüm oyuncular kartını gördü!"
-          : "Diğer oyuncular kartlarına bakıyor; istersen hemen tartışmayı başlatabilirsin.";
+        btn.textContent = p.id === state.myPlayerId
+          ? `Önce Kendi Kartına Bak (Hazır: ${readyCnt}/${activePlayers.length})`
+          : `Önce ${p.name} Kartına Baksın (Hazır: ${readyCnt}/${activePlayers.length})`;
+        if (hint) hint.textContent = p.id === state.myPlayerId
+          ? "Kasa kapaklarını açmak için karta basılı tut."
+          : `Telefonu ${p.name} oyuncusuna ver, karta basılı tutsun.`;
+        return;
       }
+      if (!hostSeen) {
+        btn.disabled = false;
+        btn.textContent = "➡️ Kendi Kartıma Geç";
+        if (hint) hint.textContent = "Tartışmaya geçmeden önce kendi kartına bak.";
+        return;
+      }
+      if (unseenLocal) {
+        btn.disabled = false;
+        btn.textContent = `➡️ Sıradaki Yerel Oyuncu: ${unseenLocal.name}`;
+        if (hint) hint.textContent = `Sırada ${unseenLocal.name} var — geçip telefonu ona ver.`;
+        return;
+      }
+      if (unseenOnline.length > 0) {
+        btn.disabled = true;
+        const waitingNames = unseenOnline.slice(0, 2).map(x => x.name).join(", ") + (unseenOnline.length > 2 ? ` +${unseenOnline.length - 2}` : "");
+        btn.textContent = `⏳ Bekleniyor: ${waitingNames} (${readyCnt}/${activePlayers.length})`;
+        if (hint) hint.textContent = "Herkes kartına bakınca düğme otomatik açılır. Biri takıldıysa yukarıdan 'Yine de Başlat' kullanabilirsin.";
+        return;
+      }
+      btn.disabled = false;
+      btn.textContent = "✓ Herkes Hazır • Tartışmayı Başlat →";
+      if (hint) hint.textContent = "Tüm oyuncular kartını gördü, tartışmayı başlatabilirsin!";
       return;
     }
+    if (forceBtn) forceBtn.classList.add("hidden");
 
     const isLast = g.revealIdx >= g.revealOrder.length - 1;
     const nextPlayer = !isLast ? g.players.find(x => x.id === g.revealOrder[g.revealIdx + 1]) : null;
@@ -12884,6 +13117,43 @@ window.__V81_MODES__ = {
     }
   }
 
+  function startOnlineOrLocalDiscussion() {
+    const g = state.game;
+    if (!g) return;
+    g.phase = "discuss";
+    g.timerSeconds = state.settings.gameMode === "speed" ? 15 : state.settings.duration;
+    g.timerMaxSeconds = g.timerSeconds;
+    g.timerPaused = false;
+    g.timerEndAt = Date.now() + g.timerSeconds * 1000;
+    showScreen("screen-discuss");
+    renderDiscussScreen();
+    startTimer();
+    pushOnlineState();
+  }
+
+  window.forceStartDiscussFromReveal = function() {
+    if (state.connectionMode !== "online" || !state.isHost || !state.game || state.game.phase !== "reveal") return;
+    const g = state.game;
+    const unseenLocal = g.players.find(x => x.isLocal && !x.hasSeen);
+    if (unseenLocal) {
+      return showToast(`Önce bu telefondaki yerel oyuncu (${unseenLocal.name}) kartına baksın.`);
+    }
+    const unseenOnline = g.players.filter(x => !x.leftRoom && !x.isLocal && x.id !== state.myPlayerId && !x.hasSeen);
+    const names = unseenOnline.map(x => x.name).join(", ");
+    openConfirmModal(
+      "Tartışmayı Erken Başlat?",
+      names
+        ? `Henüz kartına bakmayan oyuncular var: ${names}. Tartışma ekranında sağ üstteki 'Kartım' düğmesinden yine bakabilirler. Şimdi geçilsin mi?`
+        : "Tartışma aşamasına geçilsin mi?",
+      "Tartışmayı Başlat",
+      () => {
+        setRevealCardOpen(false, true);
+        startOnlineOrLocalDiscussion();
+      },
+      false
+    );
+  };
+
   window.nextRevealPlayer = function() {
     if (state.connectionMode === "online" && !state.isHost) return;
     if (revealCardIsOpen || revealArmTimer || revealAdvancePending) return;
@@ -12895,19 +13165,25 @@ window.__V81_MODES__ = {
       revealAdvancePending = false;
       sfx.click();
       haptic(14);
+      if (state.connectionMode === "online" && state.isHost) {
+        const hostP = g.players.find(x => x.id === state.myPlayerId);
+        if (hostP && !hostP.hasSeen) {
+          onlineHostRevealTargetId = hostP.id;
+          renderRevealScreen();
+          return;
+        }
+        const unseenLocal = g.players.find(x => x.isLocal && !x.hasSeen);
+        if (unseenLocal) {
+          onlineHostRevealTargetId = unseenLocal.id;
+          renderRevealScreen();
+          return;
+        }
+      }
       if (state.connectionMode !== "online" && g.revealIdx < g.revealOrder.length - 1) {
         g.revealIdx++;
         renderRevealScreen();
       } else {
-        g.phase = "discuss";
-        g.timerSeconds = state.settings.gameMode === "speed" ? 15 : state.settings.duration;
-        g.timerMaxSeconds = g.timerSeconds;
-        g.timerPaused = false;
-        g.timerEndAt = Date.now() + g.timerSeconds * 1000;
-        showScreen("screen-discuss");
-        renderDiscussScreen();
-        startTimer();
-        pushOnlineState();
+        startOnlineOrLocalDiscussion();
       }
     };
 
@@ -13045,7 +13321,8 @@ window.__V81_MODES__ = {
         return;
       }
       const hostP = state.game.players.find(x => x.id === state.myPlayerId && x.alive);
-      if (hostP && (hostP.role === "detective" || hostP.role === "bodyguard")) {
+      const localSpecialAlive = state.game.players.some(x => x.isLocal && x.alive && (x.role === "detective" || x.role === "bodyguard"));
+      if (hostP && (hostP.role === "detective" || hostP.role === "bodyguard") && !localSpecialAlive) {
         sfx.click();
         pauseTimerForModal();
         lockAndWipeRoleVault();
@@ -13460,7 +13737,7 @@ window.__V81_MODES__ = {
       return `<div class="speaker-chip ${isCur ? "current" : ""} ${isDone ? "done" : ""}">
         <span class="speaker-chip-num">${isDone ? "✓" : (i + 1)}</span>
         ${getAgentBadgeHtml(p.name, "sm")}
-        <span class="speaker-chip-name">${escapeHtml(p.name)}</span>
+        <span class="speaker-chip-name">${escapeHtml(p.name)}${p.leftRoom ? " (Ayrıldı)" : ""}</span>
       </div>`;
     }).join("");
 
@@ -13535,6 +13812,8 @@ window.__V81_MODES__ = {
     if (!info) return showToast("Kart bilgisi henüz yüklenmedi.");
     const isManip = !!info.isManipulator || (!isGuest && myP && myP.role === "jester") || (isGuest && priv && priv.role === "jester");
 
+    const tEl = document.getElementById("my-card-modal-title");
+    if (tEl) tEl.textContent = "👁️ Gizli Kartım" + (myP ? (" • " + myP.name) : "");
     const rEl = document.getElementById("my-card-peek-role");
     rEl.textContent = info.title;
     rEl.style.color = info.titleColor || "var(--gold-bright)";
@@ -14170,6 +14449,18 @@ window.__V81_MODES__ = {
         const canVote = currentVoterId && (vs.voterOrder || []).includes(currentVoterId);
         const alreadyVoted = canVote && votedSet.has(currentVoterId);
 
+        const liveBoxEarly = document.getElementById("live-vote-summary");
+        const tallyEarly = isGuest ? (vs.liveTally || null) : (Object.keys(vs.votes || {}).length > 0 ? countVotes(vs.votes) : null);
+        if (state.settings.liveVotes && tallyEarly && Object.keys(tallyEarly).length > 0) {
+          liveBoxEarly.classList.remove("hidden");
+          document.getElementById("live-vote-bars").innerHTML = Object.keys(tallyEarly).map(cid => {
+            const p = g.players.find(x => x.id === cid);
+            return `<span class="badge amber">${escapeHtml(p ? p.name : "—")}: ${tallyEarly[cid]} oy</span>`;
+          }).join("");
+        } else {
+          liveBoxEarly.classList.add("hidden");
+        }
+
         if (!canVote || alreadyVoted) {
           activeArea.classList.add("hidden");
           if (waitBox) {
@@ -14249,6 +14540,7 @@ window.__V81_MODES__ = {
   }
 
   window.selectVoteTarget = function(cid) {
+    if (!state.game || !state.game.voteState) return;
     state.game.voteState.selectedTargetId = cid;
     sfx.click();
     renderVoteScreen();
@@ -15114,6 +15406,12 @@ window.__V81_MODES__ = {
 
   window.playAgainSameSettings = function() {
     if (state.connectionMode === "online" && !state.isHost) return;
+    if (state.players.length < 3) {
+      showToast("Yeni el için en az 3 oyuncu gerekir — lobiye dönülüyor.");
+      backToLobbyFromResult();
+      return;
+    }
+    enforceRoleCapacity(true);
     const card = pickWordCard();
     if (!card) return showToast("Kelime havuzu boş!");
     sfx.click();
@@ -15123,6 +15421,7 @@ window.__V81_MODES__ = {
   window.backToLobbyFromResult = function() {
     if (state.connectionMode === "online" && !state.isHost) return;
     state.game = null;
+    state.onlineTableNotice = null;
     showScreen("screen-lobby");
     renderLobby();
     pushOnlineState();
@@ -15416,7 +15715,7 @@ window.__V81_MODES__ = {
     ctx.textAlign = "center";
     ctx.fillStyle = P.accent + "aa";
     ctx.font = '700 19px "KCMono", ui-monospace, monospace';
-    ctx.fillText("PERSONA • v9.0.1 NOIR EDITION", W/2, H - 70);
+    ctx.fillText("PERSONA • v9.0.2 NOIR EDITION", W/2, H - 70);
 
     return cv.toDataURL("image/png");
   }
@@ -15823,7 +16122,7 @@ window.__V81_MODES__ = {
     }
     if (sid === "screen-lobby") {
       cancelHomeExitPending();
-      goHome();
+      leaveLobbyToHome();
       if (!fromNative) pushBackTrap();
       return;
     }
