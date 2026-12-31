@@ -4429,7 +4429,7 @@ body {
     </svg>
   </div>
   <div class="splash-title"><span>PERSONA</span></div>
-  <div class="splash-sub">NOIR EDITION • v9.0.2</div>
+  <div class="splash-sub">NOIR EDITION • v9.1.0</div>
 </div>
 <div id="tabletop-stage-bg" aria-hidden="true"></div>
 <canvas id="home-ambient-canvas" aria-hidden="true"></canvas>
@@ -4443,7 +4443,7 @@ body {
   <section id="screen-home" class="screen active">
     <div class="topbar">
       <div class="topbar-left">
-        <span class="badge amber" id="home-version-badge"><span class="live-dot"></span> v9.0.2 • OBSİDYEN ALTIN</span>
+        <span class="badge amber" id="home-version-badge"><span class="live-dot"></span> v9.1.0 • OBSİDYEN ALTIN</span>
       </div>
       <div class="topbar-right">
         <button class="icon-btn" id="btn-home-music" onclick="toggleMusicQuick()" title="Noir Müzik" aria-label="Noir Müzik">
@@ -5460,6 +5460,7 @@ body {
       <div id="gamble-wait-banner" class="online-wait-box hidden mt-12">
         <div style="font-size:28px; margin-bottom:4px;">⏳</div>
         <div style="font-weight:800; color:#faf7f0;" id="gamble-wait-text">Son Şans tahmini bekleniyor...</div>
+        <button class="btn btn-danger btn-sm hidden mt-12" id="btn-host-force-gamble-pass" style="width:100%;" onclick="forcePassOnlineGamble()">⏭️ Tahmini Pas Geçtir / Bitir</button>
       </div>
       <input id="gamble-input" class="input mt-12" type="text" placeholder="Gerçek kelime tahminin..." onkeydown="if(event.key==='Enter'){evaluateGamble();}">
       <button class="btn btn-amber mt-12" id="btn-gamble-submit" onclick="evaluateGamble()">Tahmini Gönder (Tek Hak)</button>
@@ -5747,7 +5748,7 @@ body {
     <div class="stack" id="scoreboard-list"></div>
     <div class="stack mt-12">
       <button class="btn btn-primary btn-sm hidden" id="btn-open-night-poster" style="width:100%;" onclick="openNightPosterModal()">📸 Gece Afişi Oluştur &amp; Paylaş</button>
-      <button class="btn btn-danger btn-sm" style="width:100%;" onclick="resetScoreboard()">🗑️ Akşam Skorunu Sıfırla</button>
+      <button class="btn btn-danger btn-sm" id="btn-reset-scoreboard" style="width:100%;" onclick="resetScoreboard()">🗑️ Akşam Skorunu Sıfırla</button>
     </div>
   </div>
 </div>
@@ -5978,7 +5979,7 @@ body {
     </div>
 
     <!-- Group 3: Memory & Data Management -->
-    <div class="adv-group">
+    <div class="adv-group" id="settings-data-group">
       <div class="adv-group-title">🗂️ Hafıza &amp; Veri Yönetimi</div>
 
       <div class="setting-row">
@@ -6015,7 +6016,7 @@ body {
       </div>
     </div>
 
-    <button class="btn btn-secondary btn-sm mt-12" style="width:100%;" onclick="confirmResetAllRules()">↺ Tüm Kuralları Varsayılana Döndür</button>
+    <button class="btn btn-secondary btn-sm mt-12" id="btn-reset-all-rules" style="width:100%;" onclick="confirmResetAllRules()">↺ Tüm Kuralları Varsayılana Döndür</button>
   </div>
 </div>
 
@@ -7138,7 +7139,7 @@ window.__V81_MODES__ = {
     }
     const badge = document.getElementById("home-version-badge");
     if (badge) {
-      badge.innerHTML = `<span class="live-dot"></span> v9.0.2 • ${THEME_META[valid].label}`;
+      badge.innerHTML = `<span class="live-dot"></span> v9.1.0 • ${THEME_META[valid].label}`;
     }
   }
 
@@ -7351,6 +7352,9 @@ window.__V81_MODES__ = {
     roomLocked: false,
     teamCode: safeStore.get("kc_team_code", ""),
     teamVaultConnected: false,
+    usedWordsResetAt: safeStore.get("kc_used_words_reset_at", 0),
+    sharedPoolClearedAt: safeStore.get("kc_shared_cleared_at", 0),
+    deletedDeckIds: safeStore.get("kc_deleted_deck_ids", []),
     onlinePrivateCard: null,
     onlinePublicMeta: null,
     onlineTableNotice: null,
@@ -7569,6 +7573,7 @@ window.__V81_MODES__ = {
   })();
 
   function saveSettings() {
+    if (state.connectionMode === "online" && !state.isHost) return;
     safeStore.set("kc_settings", state.settings);
     if (state.connectionMode === "online" && state.isHost) pushOnlineState();
   }
@@ -7609,7 +7614,39 @@ window.__V81_MODES__ = {
   let onlineDismissedNoticeId = "";
   let onlineClaimingTransfer = false;
   let guestConfirmedInPublicState = false;
+  let guestHasLivePlayersSnap = false;
+  let guestPrevLivePlayersMap = null;
+  let onlineLocalVotedKeys = new Set();
+  let savedPersonalBackupForGuest = null;
   let cloudTeamPushTimer = null;
+
+  function backupPersonalLocalStateForGuest() {
+    if (savedPersonalBackupForGuest) return;
+    try {
+      savedPersonalBackupForGuest = {
+        settings: JSON.parse(JSON.stringify(state.settings)),
+        scoreboard: JSON.parse(JSON.stringify(state.scoreboard || {}))
+      };
+    } catch (e) {
+      savedPersonalBackupForGuest = null;
+    }
+  }
+
+  function restorePersonalLocalStateAfterGuest() {
+    if (!savedPersonalBackupForGuest) return;
+    try {
+      state.settings = Object.assign({}, state.settings, savedPersonalBackupForGuest.settings);
+      state.scoreboard = Object.assign({}, savedPersonalBackupForGuest.scoreboard);
+    } catch (e) {}
+    savedPersonalBackupForGuest = null;
+  }
+
+  function closePhaseOverlays() {
+    ["modal-my-card", "modal-vault"].forEach(id => {
+      const m = document.getElementById(id);
+      if (m && m.classList.contains("open")) closeModal(id);
+    });
+  }
   let onlineConnRef = null;
   let onlineConnCb = null;
 
@@ -7722,6 +7759,9 @@ window.__V81_MODES__ = {
     onlineLastProcessedRoundGamble = null;
     onlineLastNotifiedTurnKey = "";
     guestConfirmedInPublicState = false;
+    guestHasLivePlayersSnap = false;
+    guestPrevLivePlayersMap = null;
+    onlineLocalVotedKeys = new Set();
   }
 
   function updateOnlineConnBadge(connected) {
@@ -7748,10 +7788,13 @@ window.__V81_MODES__ = {
       if (ok && state.connectionMode === "online" && state.roomCode && state.myPlayerId) {
         const pRef = roomRef("players/" + state.myPlayerId);
         if (pRef) {
-          try {
+          pRef.once("value").then(ps => {
+            const existing = ps.val();
+            if (state.connectionMode !== "online" || !state.roomCode) return;
+            if (!existing || !existing.name) return; // Already left or kicked — never recreate ghost node!
             pRef.update({ online: true, lastSeen: Date.now() }).catch(() => {});
             pRef.onDisconnect().update({ online: false }).catch(() => {});
-          } catch (e) {}
+          }).catch(() => {});
         }
       }
     };
@@ -7798,6 +7841,7 @@ window.__V81_MODES__ = {
     if (g.phase === "gamble" && g.gambleTargetId) {
       const tgt = g.players.find(x => x.id === g.gambleTargetId);
       pubGamble = {
+        gambleCycleId: g.gambleCycleId || g.roundId || "gb_1",
         targetId: g.gambleTargetId,
         targetName: tgt ? tgt.name : "Oyuncu",
         targetIsLocal: !!(tgt && tgt.isLocal),
@@ -8089,7 +8133,11 @@ window.__V81_MODES__ = {
 
       Object.keys(val).forEach(pid => {
         const rec = val[pid];
-        if (!rec || !rec.name) return;
+        if (!rec || !rec.name) {
+          // Clean up any nameless orphan node left by sudden disconnect
+          try { roomRef("players/" + pid).remove().catch(() => {}); } catch (e) {}
+          return;
+        }
         const cleanName = String(rec.name).trim().slice(0, 22);
         if (!cleanName) return;
         const ex = state.players.find(p => p.id === pid);
@@ -8110,6 +8158,14 @@ window.__V81_MODES__ = {
           const isNowOnline = rec.online !== false;
           if (ex.online !== isNowOnline) {
             ex.online = isNowOnline;
+            changed = true;
+          }
+          if (ex.name !== cleanName) {
+            ex.name = cleanName;
+            if (state.game && Array.isArray(state.game.players)) {
+              const gpMatch = state.game.players.find(x => x.id === pid);
+              if (gpMatch) gpMatch.name = cleanName;
+            }
             changed = true;
           }
         }
@@ -8252,9 +8308,10 @@ window.__V81_MODES__ = {
     trackFbListener(roomRef("roundGamble"), "value", (snap) => {
       if (!state.isHost || !state.game || state.game.phase !== "gamble") return;
       const allG = snap.val() || {};
-      const sub = allG[state.game.roundId];
+      const gKey = state.game.gambleCycleId || state.game.roundId;
+      const sub = allG[gKey];
       if (!sub || sub.playerId !== state.game.gambleTargetId || state.game.gambleSubmitted) return;
-      const subKey = state.game.roundId + "_" + (sub.ts || "1");
+      const subKey = gKey + "_" + (sub.ts || "1");
       if (onlineLastProcessedRoundGamble === subKey) return;
       onlineLastProcessedRoundGamble = subKey;
       if (sub.pass) {
@@ -8323,6 +8380,81 @@ window.__V81_MODES__ = {
       }
     });
 
+    // Direct live players listener for instant join/leave/offline updates even if Host tab is backgrounded!
+    trackFbListener(roomRef("players"), "value", (snap) => {
+      if (state.isHost || state.connectionMode !== "online") return;
+      const val = snap.val() || {};
+      const hostId = state.onlinePublicMeta ? state.onlinePublicMeta.hostId : null;
+      const liveList = [];
+      const curMap = new Map();
+      Object.keys(val).forEach(pid => {
+        const rec = val[pid];
+        if (!rec || !rec.name) return;
+        const cleanName = String(rec.name).trim().slice(0, 22);
+        if (!cleanName) return;
+        const obj = {
+          id: pid,
+          name: cleanName,
+          isLocal: !!rec.isLocal,
+          online: rec.isLocal ? true : (rec.online !== false),
+          joinedAt: rec.joinedAt || 0
+        };
+        liveList.push(obj);
+        curMap.set(pid, obj);
+      });
+      liveList.sort((a, b) => {
+        if (hostId) {
+          if (a.id === hostId) return -1;
+          if (b.id === hostId) return 1;
+        }
+        return (a.joinedAt || 0) - (b.joinedAt || 0);
+      });
+
+      if (guestPrevLivePlayersMap) {
+        curMap.forEach((p, pid) => {
+          if (pid === state.myPlayerId) return;
+          if (!guestPrevLivePlayersMap.has(pid)) {
+            showToast(`🟢 ${p.name} odaya katıldı!`);
+          }
+        });
+        guestPrevLivePlayersMap.forEach((oldP, pid) => {
+          if (pid === state.myPlayerId) return;
+          if (!curMap.has(pid)) {
+            showToast(`🚪 ${oldP.name} odadan ayrıldı.`);
+          }
+        });
+      }
+      guestPrevLivePlayersMap = curMap;
+      guestHasLivePlayersSnap = true;
+      state.players = liveList;
+
+      // Mirror live presence & departure into active round view immediately
+      if (state.game && Array.isArray(state.game.players)) {
+        state.game.players.forEach(gp => {
+          if (gp.isLocal) return;
+          const liveRec = curMap.get(gp.id);
+          if (!liveRec) {
+            gp.leftRoom = true;
+            gp.online = false;
+          } else {
+            gp.leftRoom = false;
+            gp.online = liveRec.online !== false;
+            gp.name = liveRec.name;
+          }
+        });
+      }
+
+      if (!state.game) {
+        renderLobbyIfActive();
+      } else if (state.game.phase === "reveal") {
+        renderRevealScreen();
+      } else if (state.game.phase === "discuss") {
+        renderDiscussScreen();
+      } else if (state.game.phase === "vote") {
+        renderVoteScreen();
+      }
+    });
+
     trackFbListener(roomRef("publicState"), "value", (snap) => {
       if (state.isHost || state.connectionMode !== "online") return;
       const pub = snap.val();
@@ -8335,7 +8467,11 @@ window.__V81_MODES__ = {
       }
       state.onlinePublicMeta = pub;
       state.roomLocked = !!pub.locked;
-      if (Array.isArray(pub.players)) state.players = pub.players;
+      if (Array.isArray(pub.players) && !guestHasLivePlayersSnap) {
+        state.players = pub.players;
+      } else if (guestHasLivePlayersSnap && state.players.length > 1 && pub.hostId) {
+        state.players.sort((a, b) => (a.id === pub.hostId ? -1 : (b.id === pub.hostId ? 1 : (a.joinedAt || 0) - (b.joinedAt || 0))));
+      }
       if (pub.settings) state.settings = Object.assign({}, state.settings, pub.settings);
       if (pub.scoreboard && typeof pub.scoreboard === "object") state.scoreboard = pub.scoreboard;
       if (pub.tableNotice && pub.tableNotice.id && pub.tableNotice.id !== onlineLastSeenNoticeId) {
@@ -8359,8 +8495,13 @@ window.__V81_MODES__ = {
       if (!pub.game) {
         stopTimer();
         stopDefenseTimer();
+        const wasInGame = !!state.game;
         state.game = null;
-        showScreen("screen-lobby");
+        if (wasInGame) closePhaseOverlays();
+        const lobEl = document.getElementById("screen-lobby");
+        if (!lobEl || !lobEl.classList.contains("active")) {
+          showScreen("screen-lobby");
+        }
         renderLobby();
         return;
       }
@@ -8442,12 +8583,17 @@ window.__V81_MODES__ = {
         revealIdx: 0,
         voteState: guestVoteState,
         gamblePublic: pg.gamble || null,
+        gambleCycleId: pg.gamble ? (pg.gamble.gambleCycleId || pg.roundId) : null,
         gambleTargetId: pg.gamble ? pg.gamble.targetId : null,
         gambleSubmitted: pg.gamble ? !!pg.gamble.submitted : false,
         card: pg.result ? { w: pg.result.realWord || "", f: pg.result.fakeWord || "" } : { w: "", f: "" },
         voteHistory: (pg.result && pg.result.voteHistory) ? pg.result.voteHistory : [],
         result: pg.result || null
       };
+
+      if (prevPhase && prevPhase !== pg.phase) {
+        closePhaseOverlays();
+      }
 
       if (pg.phase === "reveal") {
         stopTimer();
@@ -8577,6 +8723,15 @@ window.__V81_MODES__ = {
       }
       state.players = loadedPlayers;
 
+      // Check if there is an unclaimed Moderator Transfer bundle waiting for this Host!
+      try {
+        const pendingTrSnap = await fbDb.ref("rooms/" + saved.roomCode + "/transfer/" + state.myPlayerId).once("value");
+        if (pendingTrSnap.exists() && pendingTrSnap.val()) {
+          await applyHostTransferBundle(pendingTrSnap.val(), saved.roomCode, state.myPlayerId, saved.name);
+          return;
+        }
+      } catch (e) {}
+
       // Restore active round seamlessly if Host refreshed page mid-game!
       const hostGameSnap = safeStore.get("kc_host_active_game", null);
       if (hostGameSnap && hostGameSnap.roomCode === saved.roomCode && hostGameSnap.game &&
@@ -8661,6 +8816,8 @@ window.__V81_MODES__ = {
           oldInGame.alive = false;
           oldInGame.hasSeen = true;
           oldInGame.leftMidRound = true;
+          oldInGame.leftRoom = true;
+          oldInGame.online = false;
         }
         if (transferGame.voteState) {
           const vs = transferGame.voteState;
@@ -8729,50 +8886,63 @@ window.__V81_MODES__ = {
     try {
       const snap = await roomRef("transfer/" + state.myPlayerId).once("value");
       const bundle = snap.val();
-      try { await roomRef("transfer/" + state.myPlayerId).remove(); } catch (e) {}
       if (!bundle) {
         onlineClaimingTransfer = false;
         return;
       }
+      await applyHostTransferBundle(bundle, state.roomCode, state.myPlayerId, state.myPlayerName);
+    } catch (e) {
+      showToast("Moderatörlük devri alınırken hata oluştu.");
+    } finally {
+      onlineClaimingTransfer = false;
+    }
+  }
 
-      const code = state.roomCode;
-      const myId = state.myPlayerId;
-      const myName = state.myPlayerName;
-      disconnectChannel();
+  async function applyHostTransferBundle(bundle, code, myId, myName) {
+    try { await fbDb.ref("rooms/" + code + "/transfer/" + myId).remove(); } catch (e) {}
+    savedPersonalBackupForGuest = null;
+    disconnectChannel();
 
-      state.connectionMode = "online";
-      state.roomCode = code;
-      state.isHost = true;
-      state.myPlayerId = myId;
-      state.myPlayerName = myName;
-      state.roomLocked = !!bundle.roomLocked;
-      if (bundle.settings) state.settings = Object.assign({}, state.settings, bundle.settings);
-      if (Array.isArray(bundle.sharedPool)) {
-        state.sharedPool = bundle.sharedPool;
-        safeStore.set("kc_shared_pool", state.sharedPool);
-      }
-      if (Array.isArray(bundle.usedWords)) {
-        state.usedWords = bundle.usedWords;
-        safeStore.set("kc_used_words", state.usedWords);
-      }
-      if (bundle.lastWordKey) state.lastWordKey = bundle.lastWordKey;
-      if (Array.isArray(bundle.lastWordAuthors)) state.lastWordAuthors = bundle.lastWordAuthors;
-      if (bundle.scoreboard && typeof bundle.scoreboard === "object") {
-        state.scoreboard = bundle.scoreboard;
-        safeStore.set("kc_scoreboard", state.scoreboard);
-      }
-      if (Array.isArray(bundle.players) && bundle.players.length) {
-        state.players = bundle.players;
-      }
-      state.onlineTableNotice = bundle.tableNotice || null;
-      if (state.onlineTableNotice) onlineLastSeenNoticeId = state.onlineTableNotice.id;
+    state.connectionMode = "online";
+    state.roomCode = code;
+    state.isHost = true;
+    state.myPlayerId = myId;
+    state.myPlayerName = myName;
+    state.roomLocked = !!bundle.roomLocked;
+    if (bundle.settings) state.settings = Object.assign({}, state.settings, bundle.settings);
+    if (Array.isArray(bundle.sharedPool)) {
+      state.sharedPool = bundle.sharedPool;
+      safeStore.set("kc_shared_pool", state.sharedPool);
+    }
+    if (Array.isArray(bundle.usedWords)) {
+      state.usedWords = bundle.usedWords;
+      safeStore.set("kc_used_words", state.usedWords);
+    }
+    if (bundle.lastWordKey) state.lastWordKey = bundle.lastWordKey;
+    if (Array.isArray(bundle.lastWordAuthors)) state.lastWordAuthors = bundle.lastWordAuthors;
+    if (bundle.scoreboard && typeof bundle.scoreboard === "object") {
+      state.scoreboard = bundle.scoreboard;
+      safeStore.set("kc_scoreboard", state.scoreboard);
+    }
+    if (Array.isArray(bundle.players) && bundle.players.length) {
+      state.players = bundle.players;
+    }
+    state.onlineTableNotice = bundle.tableNotice || null;
+    if (state.onlineTableNotice) onlineLastSeenNoticeId = state.onlineTableNotice.id;
 
-      state.game = bundle.game || null;
-      onlineHostRevealTargetId = myId;
-      onlineHostVoteTargetId = myId;
-      safeStore.set("kc_active_online", { roomCode: code, playerId: myId, name: myName, isHost: true, savedAt: Date.now() });
+    // Inherit Cloud Team Vault seamlessly if previous host was connected to one
+    if (bundle.teamCode && bundle.teamCode.length >= 4 && (!state.teamCode || state.teamCode === bundle.teamCode)) {
+      state.teamCode = bundle.teamCode;
+      safeStore.set("kc_team_code", bundle.teamCode);
+      setTimeout(() => { connectCloudTeamVault(bundle.teamCode).catch(() => {}); }, 350);
+    }
 
-      bindHostFirebaseListeners();
+    state.game = bundle.game || null;
+    onlineHostRevealTargetId = myId;
+    onlineHostVoteTargetId = myId;
+    safeStore.set("kc_active_online", { roomCode: code, playerId: myId, name: myName, isHost: true, savedAt: Date.now() });
+
+    bindHostFirebaseListeners();
 
       // Handle seamless mid-round continuation if old host departed mid-game
       if (state.game) {
@@ -8816,13 +8986,8 @@ window.__V81_MODES__ = {
         renderLobby();
         pushOnlineState();
       }
-      sfx.win();
-      showToast("👑 Yeni moderatör sensin! Oyun kesintisiz devam ediyor.");
-    } catch (e) {
-      showToast("Moderatörlük devri alınırken hata oluştu.");
-    } finally {
-      onlineClaimingTransfer = false;
-    }
+    sfx.win();
+    showToast("👑 Yeni moderatör sensin! Oyun kesintisiz devam ediyor.");
   }
 
   /* ==================== CLOUD TEAM VAULT (BULUT EKİP KASASI — v9.0.1) ==================== */
@@ -8938,6 +9103,9 @@ window.__V81_MODES__ = {
         cards: (d.cards || []).map(c => ({ w: c.w, f: c.f || "", h: c.h || "" }))
       })),
       usedWords: Array.isArray(state.usedWords) ? state.usedWords.slice(0, 2000) : [],
+      usedWordsResetAt: Number(state.usedWordsResetAt) || 0,
+      sharedPoolClearedAt: Number(state.sharedPoolClearedAt) || 0,
+      deletedDeckIds: Array.isArray(state.deletedDeckIds) ? state.deletedDeckIds.slice(-200) : [],
       updatedAt: Date.now()
     };
   }
@@ -8969,10 +9137,50 @@ window.__V81_MODES__ = {
       const snap = await ref.once("value");
       const cloud = snap.val();
       if (cloud) {
-        if (Array.isArray(cloud.sharedPool)) mergeSharedPoolFromCloud(cloud.sharedPool);
-        if (Array.isArray(cloud.decks)) mergeDecksFromCloud(cloud.decks);
-        if (Array.isArray(cloud.usedWords)) {
-          const mergedUsed = new Set([...(state.usedWords || []), ...cloud.usedWords.map(u => normalizeTr(u)).filter(Boolean)]);
+        // 1. Deleted deck tombstones (never resurrect deleted decks)
+        const cloudDel = Array.isArray(cloud.deletedDeckIds) ? cloud.deletedDeckIds : [];
+        const localDel = Array.isArray(state.deletedDeckIds) ? state.deletedDeckIds : [];
+        const delSet = new Set([...localDel, ...cloudDel]);
+        state.deletedDeckIds = Array.from(delSet).slice(-200);
+        safeStore.set("kc_deleted_deck_ids", state.deletedDeckIds);
+        if (delSet.size > 0) {
+          state.decks = (state.decks || []).filter(d => !delSet.has(d.id));
+          safeStore.set("kc_decks", state.decks);
+        }
+
+        // 2. Shared pool with clear-timestamp authority
+        const cloudClearAt = Number(cloud.sharedPoolClearedAt) || 0;
+        const localClearAt = Number(state.sharedPoolClearedAt) || 0;
+        if (cloudClearAt > localClearAt) {
+          state.sharedPool = [];
+          state.sharedPoolClearedAt = cloudClearAt;
+          safeStore.set("kc_shared_cleared_at", cloudClearAt);
+          if (Array.isArray(cloud.sharedPool)) mergeSharedPoolFromCloud(cloud.sharedPool);
+          else safeStore.set("kc_shared_pool", []);
+        } else if (localClearAt > cloudClearAt) {
+          // Local clear is newer — keep local sharedPool, do not merge stale cloud words
+        } else {
+          if (Array.isArray(cloud.sharedPool)) mergeSharedPoolFromCloud(cloud.sharedPool);
+        }
+
+        // 3. Decks merge (excluding deleted IDs)
+        if (Array.isArray(cloud.decks)) {
+          mergeDecksFromCloud(cloud.decks.filter(d => d && !delSet.has(d.id)));
+        }
+
+        // 4. Used words with reset-timestamp authority
+        const cloudResetAt = Number(cloud.usedWordsResetAt) || 0;
+        const localResetAt = Number(state.usedWordsResetAt) || 0;
+        const cloudUsed = Array.isArray(cloud.usedWords) ? cloud.usedWords.map(u => normalizeTr(u)).filter(Boolean) : [];
+        if (cloudResetAt > localResetAt) {
+          state.usedWords = Array.from(new Set(cloudUsed));
+          state.usedWordsResetAt = cloudResetAt;
+          safeStore.set("kc_used_words_reset_at", cloudResetAt);
+          safeStore.set("kc_used_words", state.usedWords);
+        } else if (localResetAt > cloudResetAt) {
+          // Local reset is newer — keep local usedWords, do not resurrect stale cloud usedWords
+        } else if (cloudUsed.length) {
+          const mergedUsed = new Set([...(state.usedWords || []), ...cloudUsed]);
           state.usedWords = Array.from(mergedUsed);
           safeStore.set("kc_used_words", state.usedWords);
         }
@@ -9260,8 +9468,13 @@ window.__V81_MODES__ = {
     applyAppTheme(appTheme);
     applyFx3d(fx3dEnabled);
 
+    const isGuestSet = state.connectionMode === "online" && !state.isHost;
     const tblGrp = document.getElementById("settings-table-rules-group");
-    if (tblGrp) tblGrp.classList.toggle("hidden", state.connectionMode === "online" && !state.isHost);
+    if (tblGrp) tblGrp.classList.toggle("hidden", isGuestSet);
+    const dataGrp = document.getElementById("settings-data-group");
+    if (dataGrp) dataGrp.classList.toggle("hidden", isGuestSet);
+    const rstAllBtn = document.getElementById("btn-reset-all-rules");
+    if (rstAllBtn) rstAllBtn.classList.toggle("hidden", isGuestSet);
     const elCat = document.getElementById("opt-show-category");
     const elHint = document.getElementById("opt-show-hint");
     const elRare = document.getElementById("opt-spy-never-first");
@@ -9356,8 +9569,10 @@ window.__V81_MODES__ = {
     stopTimer();
     stopDefenseTimer();
     resetRevealState();
+    closePhaseOverlays();
     state.game = null;
     disconnectChannel();
+    restorePersonalLocalStateAfterGuest();
     state.connectionMode = "local";
     state.roomCode = null;
     state.isHost = true;
@@ -9530,7 +9745,7 @@ window.__V81_MODES__ = {
         closed: false,
         createdAt: Date.now(),
         updatedAt: Date.now(),
-        version: "9.0.2"
+        version: "9.1.0"
       });
       await fbDb.ref("rooms/" + code + "/players/" + myId).set({
         id: myId,
@@ -9619,6 +9834,13 @@ window.__V81_MODES__ = {
 
       closeModal("modal-join");
       if (state.isHost) {
+        try {
+          const pendingTrSnap = await fbDb.ref("rooms/" + code + "/transfer/" + myId).once("value");
+          if (pendingTrSnap.exists() && pendingTrSnap.val()) {
+            await applyHostTransferBundle(pendingTrSnap.val(), code, myId, name);
+            return;
+          }
+        } catch (e) {}
         state.players = existingList.length ? existingList : [{ id: myId, name, isLocal: false, online: true }];
         if (!state.players.some(p => p.id === myId)) state.players.unshift({ id: myId, name, isLocal: false, online: true });
         bindHostFirebaseListeners();
@@ -9626,6 +9848,7 @@ window.__V81_MODES__ = {
         renderLobby();
         pushOnlineState();
       } else {
+        backupPersonalLocalStateForGuest();
         bindGuestFirebaseListeners();
         showScreen("screen-lobby");
         renderLobby();
@@ -10489,7 +10712,9 @@ window.__V81_MODES__ = {
 
   window.resetUsedWords = function() {
     state.usedWords = [];
+    state.usedWordsResetAt = Date.now();
     safeStore.set("kc_used_words", []);
+    safeStore.set("kc_used_words_reset_at", state.usedWordsResetAt);
     pushCloudTeamVaultDebounced(true);
     if (state.connectionMode === "online" && state.isHost) pushOnlineState();
     renderLobbyWordStats();
@@ -11086,6 +11311,10 @@ window.__V81_MODES__ = {
   window.deleteDeck = function(id) {
     openConfirmModal("Desteyi Sil", "Bu kelime destesi kalıcı olarak silinsin mi?", "Sil", () => {
       state.decks = state.decks.filter(d => d.id !== id);
+      if (!Array.isArray(state.deletedDeckIds)) state.deletedDeckIds = [];
+      if (!state.deletedDeckIds.includes(id)) state.deletedDeckIds.push(id);
+      state.deletedDeckIds = state.deletedDeckIds.slice(-200);
+      safeStore.set("kc_deleted_deck_ids", state.deletedDeckIds);
       state.settings.selectedDeckIds = state.settings.selectedDeckIds.filter(x => x !== id);
       if (state.settings.selectedDeckIds.length === 0) {
         if (state.decks.length > 0) {
@@ -11530,7 +11759,7 @@ window.__V81_MODES__ = {
       const code = encodeFullBackupCode();
       const fileObj = {
         app: "PERSONA",
-        version: "9.0.2",
+        version: "9.1.0",
         format: "zero-spoiler-full-backup",
         exportedAt: new Date().toISOString(),
         payload: code
@@ -11916,7 +12145,10 @@ window.__V81_MODES__ = {
     openConfirmModal("Ortak Havuzu Temizle", `Ortak havuzdaki ${state.sharedPool.length} gizli kelime silinsin mi?`, "Temizle", () => {
       state.sharedPool = [];
       sharedPoolUndoStack = [];
+      state.sharedPoolClearedAt = Date.now();
+      safeStore.set("kc_shared_cleared_at", state.sharedPoolClearedAt);
       saveSharedPool();
+      pushCloudTeamVaultDebounced(true);
       renderLobbyIfActive();
       refreshSettingsModalUI();
       showToast("Ortak havuz temizlendi.");
@@ -12205,9 +12437,13 @@ window.__V81_MODES__ = {
       roundEvent = picked;
     }
     const missionDeck = s.sideMissions ? shuffle(getCompatibleSideMissions(roundEvent)) : [];
+    onlineLocalVotedKeys = new Set();
     const players = state.players.map((p, i) => ({
       id: p.id,
       name: p.name,
+      isLocal: !!p.isLocal,
+      online: p.isLocal ? true : (p.online !== false),
+      leftRoom: false,
       role: "civilian", // civilian | spy | mrwhite | jester | detective | doubleAgent | bodyguard | twin | tribeB
       word: card.w,
       mission: s.sideMissions ? missionDeck[i % missionDeck.length] : "",
@@ -12503,7 +12739,9 @@ window.__V81_MODES__ = {
     resetRevealState();
     state.game = null;
     leaveOnlineRoomCleanly(true);
+    closePhaseOverlays();
     disconnectChannel();
+    restorePersonalLocalStateAfterGuest();
     state.connectionMode = "local";
     state.roomCode = null;
     state.isHost = true;
@@ -14164,6 +14402,7 @@ window.__V81_MODES__ = {
     sfx.tensionPulse();
     const g = state.game;
     const alive = g.players.filter(p => p.alive);
+    const activeVoters = alive.filter(p => !p.leftRoom);
     g.phase = "vote";
     const isRunoff = Array.isArray(runoffCandidateIds) && runoffCandidateIds.length > 0;
     const voteCycleId = "vc_" + Date.now() + "_" + randInt(9999);
@@ -14180,7 +14419,7 @@ window.__V81_MODES__ = {
       defensePaused: false,
       defenseEndAt: isRunoff ? (Date.now() + 20000) : null,
       candidateIds: runoffCandidateIds || alive.map(p => p.id),
-      voterOrder: alive.map(p => p.id),
+      voterOrder: (activeVoters.length ? activeVoters : alive).map(p => p.id),
       voterIdx: 0,
       awaitingHandoff: true,
       selectedTargetId: null,
@@ -14395,6 +14634,9 @@ window.__V81_MODES__ = {
         document.getElementById("vote-sub-prompt").textContent = "Ellerinizi kaldırıp oyladıysanız elenecek kişiye dokunun.";
       } else {
         const votedSet = new Set(state.isHost ? Object.keys(vs.votes || {}) : (vs.votedIds || []));
+        if (!state.isHost && vs.voteCycleId && onlineLocalVotedKeys.has(vs.voteCycleId + ":" + state.myPlayerId)) {
+          votedSet.add(state.myPlayerId);
+        }
         const totalVoters = (vs.voterOrder || []).length;
         const castCnt = votedSet.size;
         document.getElementById("vote-title-badge").textContent = `🗳️ Canlı Oylama • ${castCnt} / ${totalVoters}`;
@@ -14593,6 +14835,7 @@ window.__V81_MODES__ = {
           }, 420);
         }
       } else {
+        if (vs.voteCycleId) onlineLocalVotedKeys.add(vs.voteCycleId + ":" + voterId);
         if (!Array.isArray(vs.votedIds)) vs.votedIds = [];
         if (!vs.votedIds.includes(voterId)) vs.votedIds.push(voterId);
         renderVoteScreen();
@@ -14928,6 +15171,7 @@ window.__V81_MODES__ = {
       const triggerForReverse = g.trollScenario === "reverse_roles" && (!state.settings.elimination || g.players.filter(p => p.alive).length <= 2);
       const triggerNormal = g.trollScenario !== "reverse_roles" && (!state.settings.elimination || remainingBad.length === 0 || target.role === "mrwhite");
       if (triggerForReverse || triggerNormal) {
+        g.gambleCycleId = "gb_" + Date.now() + "_" + randInt(9999);
         g.gambleTargetId = target.id;
         g.gambleSubmitted = false;
         g.gambleLastGuess = "";
@@ -14963,7 +15207,12 @@ window.__V81_MODES__ = {
     const passBtn = document.getElementById("btn-gamble-pass");
     const waitBanner = document.getElementById("gamble-wait-banner");
     const waitTxt = document.getElementById("gamble-wait-text");
+    const forcePassBtn = document.getElementById("btn-host-force-gamble-pass");
     const overrideBox = document.getElementById("gamble-host-override");
+
+    if (forcePassBtn) {
+      forcePassBtn.classList.toggle("hidden", !(isOnline && state.isHost && !isMyTurnToGuess && !g.gambleSubmitted));
+    }
 
     if (isMyTurnToGuess && !g.gambleSubmitted) {
       if (waitBanner) waitBanner.classList.add("hidden");
@@ -14999,8 +15248,8 @@ window.__V81_MODES__ = {
     if (state.connectionMode === "online" && !state.isHost) {
       g.gambleSubmitted = true;
       gInp.disabled = true;
-      if (fbDb && g.roundId) {
-        const gRef = roomRef("roundGamble/" + g.roundId);
+      if (fbDb && (g.gambleCycleId || g.roundId)) {
+        const gRef = roomRef("roundGamble/" + (g.gambleCycleId || g.roundId));
         if (gRef) gRef.set({ playerId: state.myPlayerId, guess, pass: false, ts: Date.now() }).catch(() => {});
       }
       renderOnlineGambleScreen();
@@ -15056,13 +15305,25 @@ window.__V81_MODES__ = {
     }
   }
 
+  window.forcePassOnlineGamble = function() {
+    if (state.connectionMode !== "online" || !state.isHost || !state.game || state.game.phase !== "gamble" || state.game.gambleSubmitted) return;
+    const tgt = state.game.players.find(p => p.id === state.game.gambleTargetId);
+    openConfirmModal(
+      "Son Şansı Pas Geçtir?",
+      `${tgt ? tgt.name : "Oyuncu"} tahmin göndermediyse veya bağlantısı koptuysa Son Şans aşaması pas geçilip el devam ettirilsin mi?`,
+      "Pas Geçtir",
+      () => resolveGamble(false),
+      true
+    );
+  };
+
   window.resolveGamble = function(success) {
     const g = state.game;
     if (!g || g.phase !== "gamble") return;
     if (state.connectionMode === "online" && !state.isHost) {
-      if (!success && !g.gambleSubmitted && g.gambleTargetId === state.myPlayerId && fbDb && g.roundId) {
+      if (!success && !g.gambleSubmitted && g.gambleTargetId === state.myPlayerId && fbDb && (g.gambleCycleId || g.roundId)) {
         g.gambleSubmitted = true;
-        const gRef = roomRef("roundGamble/" + g.roundId);
+        const gRef = roomRef("roundGamble/" + (g.gambleCycleId || g.roundId));
         if (gRef) gRef.set({ playerId: state.myPlayerId, guess: "", pass: true, ts: Date.now() }).catch(() => {});
         renderOnlineGambleScreen();
         showToast("🏳️ Pas geçildi.");
@@ -15488,6 +15749,8 @@ window.__V81_MODES__ = {
     }
     const posterBtn = document.getElementById("btn-open-night-poster");
     if (posterBtn) posterBtn.classList.toggle("hidden", !rows.length);
+    const rstScoreBtn = document.getElementById("btn-reset-scoreboard");
+    if (rstScoreBtn) rstScoreBtn.classList.toggle("hidden", state.connectionMode === "online" && !state.isHost);
     openModal("modal-score");
   };
 
@@ -15715,7 +15978,7 @@ window.__V81_MODES__ = {
     ctx.textAlign = "center";
     ctx.fillStyle = P.accent + "aa";
     ctx.font = '700 19px "KCMono", ui-monospace, monospace';
-    ctx.fillText("PERSONA • v9.0.2 NOIR EDITION", W/2, H - 70);
+    ctx.fillText("PERSONA • v9.1.0 NOIR EDITION", W/2, H - 70);
 
     return cv.toDataURL("image/png");
   }
